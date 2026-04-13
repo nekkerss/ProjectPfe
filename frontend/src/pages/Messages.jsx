@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import API from "../api/axios";
 import Layout from "../components/Layout";
 import { formatDateTime } from "../utils/helpers";
+import { AuthContext } from "../context/AuthContext";
 
 export default function Messages() {
+  const { user } = useContext(AuthContext);
   const [messages, setMessages] = useState([]);
+  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showComposeModal, setShowComposeModal] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState(null);
@@ -14,20 +17,43 @@ export default function Messages() {
     receiverId: "",
     content: ""
   });
+  const [filterUser, setFilterUser] = useState("all");
 
   useEffect(() => {
-    fetchMessages();
+    fetchInitialData();
   }, []);
+
+  const fetchInitialData = async () => {
+    try {
+      const [messagesRes, usersRes] = await Promise.all([
+        API.get("/messages"),
+        API.get("/users/message-recipients")
+      ]);
+      setMessages(messagesRes.data || []);
+      setUsers(usersRes?.data || []);
+    } catch (error) {
+      console.error("Error fetching messages:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const fetchMessages = async () => {
     try {
       const res = await API.get("/messages");
       setMessages(res.data || []);
-      setLoading(false);
     } catch (error) {
       console.error("Error fetching messages:", error);
-      setLoading(false);
     }
+  };
+
+  const getUserLabel = (value) => {
+    if (!value) return "Inconnu";
+    if (typeof value === "object") {
+      return `${value.name || "Utilisateur"} (${value.email || "sans email"})`;
+    }
+    const found = users.find((u) => u._id === value);
+    return found ? `${found.name} (${found.email})` : value;
   };
 
   const handleSendMessage = async (e) => {
@@ -66,6 +92,13 @@ export default function Messages() {
     );
   }
 
+  const filteredMessages = messages.filter((msg) => {
+    if (filterUser === "all") return true;
+    const sender = typeof msg.senderId === "object" ? msg.senderId._id : msg.senderId;
+    const receiver = typeof msg.receiverId === "object" ? msg.receiverId._id : msg.receiverId;
+    return sender === filterUser || receiver === filterUser;
+  });
+
   return (
     <Layout>
       <div className="space-y-6">
@@ -73,7 +106,11 @@ export default function Messages() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Messages</h1>
-            <p className="text-gray-600 mt-1">Vos conversations avec le support</p>
+            <p className="text-gray-600 mt-1">
+              {["admin", "gestionnaire"].includes(user?.role)
+                ? "Toutes les conversations des utilisateurs"
+                : "Vos conversations avec le support"}
+            </p>
           </div>
           <button
             onClick={() => setShowComposeModal(true)}
@@ -83,14 +120,31 @@ export default function Messages() {
           </button>
         </div>
 
+        {["admin", "gestionnaire"].includes(user?.role) && (
+          <div className="bg-white rounded-lg shadow-md p-4">
+            <select
+              value={filterUser}
+              onChange={(e) => setFilterUser(e.target.value)}
+              className="w-full md:w-80 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+            >
+              <option value="all">Tous les utilisateurs</option>
+              {users.map((u) => (
+                <option key={u._id} value={u._id}>
+                  {u.name} ({u.email})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Messages List */}
         <div className="space-y-4">
-          {messages.length === 0 ? (
+          {filteredMessages.length === 0 ? (
             <div className="bg-white rounded-lg shadow-md p-8 text-center">
               <p className="text-gray-600">Vous n'avez pas de messages pour le moment</p>
             </div>
           ) : (
-            messages.map(msg => (
+            filteredMessages.map(msg => (
               <div
                 key={msg._id}
                 className="bg-white rounded-lg shadow-md p-6 border-l-4 border-l-blue-600 hover:shadow-lg cursor-pointer transition-all"
@@ -106,6 +160,9 @@ export default function Messages() {
                     </div>
                     <p className="text-sm text-gray-600 mb-2 line-clamp-2">
                       {msg.content}
+                    </p>
+                    <p className="text-xs text-[#1a365d] mb-1">
+                      De: {getUserLabel(msg.senderId)} | À: {getUserLabel(msg.receiverId)}
                     </p>
                     <p className="text-xs text-gray-500">
                       {formatDateTime(msg.createdAt)}
@@ -127,11 +184,11 @@ export default function Messages() {
               <div className="space-y-3 bg-gray-50 p-4 rounded-lg">
                 <div>
                   <p className="text-gray-600 text-sm font-semibold">De</p>
-                  <p className="font-semibold text-gray-900">{selectedMessage.senderId}</p>
+                  <p className="font-semibold text-gray-900">{getUserLabel(selectedMessage.senderId)}</p>
                 </div>
                 <div>
                   <p className="text-gray-600 text-sm font-semibold">À</p>
-                  <p className="font-semibold text-gray-900">{selectedMessage.receiverId}</p>
+                  <p className="font-semibold text-gray-900">{getUserLabel(selectedMessage.receiverId)}</p>
                 </div>
                 <div>
                   <p className="text-gray-600 text-sm font-semibold">Date</p>
@@ -164,17 +221,22 @@ export default function Messages() {
 
               <form onSubmit={handleSendMessage} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-semibold text-gray-900 mb-2">
-                    ID du destinataire *
-                  </label>
-                  <input
-                    type="text"
+                  <label className="block text-sm font-semibold text-gray-900 mb-2">Destinataire *</label>
+                  <select
                     required
-                    placeholder="Entrez l'ID du destinataire"
                     value={formData.receiverId}
                     onChange={(e) => setFormData({...formData, receiverId: e.target.value})}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
+                  >
+                    <option value="">-- Choisir un destinataire --</option>
+                    {users
+                      .filter((u) => u._id !== user?._id)
+                      .map((u) => (
+                        <option key={u._id} value={u._id}>
+                          {u.name} ({u.email}) - {u.role}
+                        </option>
+                      ))}
+                  </select>
                 </div>
 
                 <div>

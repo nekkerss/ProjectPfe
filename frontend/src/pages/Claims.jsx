@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import API from "../api/axios";
 import Layout from "../components/Layout";
-import { formatDate, getStatusBadgeColor, truncateText, getSinistreTypeLabel } from "../utils/helpers";
+import { formatDate, getStatusBadgeColor, truncateText } from "../utils/helpers";
+import { AuthContext } from "../context/AuthContext";
 
 export default function Claims() {
+  const { user } = useContext(AuthContext);
+  const canManage = ["admin", "gestionnaire"].includes(user?.role);
+  const canSubmit = user?.role !== "gestionnaire";
   const [claims, setClaims] = useState([]);
   const [contracts, setContracts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -12,6 +16,7 @@ export default function Claims() {
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
+  const [filterUser, setFilterUser] = useState("all");
 
   // Form state
   const [formData, setFormData] = useState({
@@ -60,13 +65,46 @@ export default function Claims() {
     }
   };
 
+  const handleStatusUpdate = async (claimId, status) => {
+    try {
+      const res = await API.patch(`/claims/${claimId}/status`, { status });
+      setClaims((prev) => prev.map((c) => (c._id === claimId ? res.data : c)));
+      if (selectedClaim?._id === claimId) {
+        setSelectedClaim(res.data);
+      }
+    } catch (error) {
+      alert("Erreur lors de la mise à jour du statut: " + error.response?.data?.message);
+    }
+  };
+
+  const handleDeleteClaim = async (claimId) => {
+    if (!window.confirm("Supprimer cette réclamation ?")) return;
+    try {
+      await API.delete(`/claims/${claimId}`);
+      setClaims((prev) => prev.filter((c) => c._id !== claimId));
+      if (selectedClaim?._id === claimId) {
+        setSelectedClaim(null);
+        setShowDetailModal(false);
+      }
+    } catch (error) {
+      alert("Erreur lors de la suppression: " + error.response?.data?.message);
+    }
+  };
+
   const reclamationsOnly = claims.filter((claim) => !claim.sinistreType);
+  const uniqueUsers = [...new Map(
+    reclamationsOnly
+      .filter((c) => c.userId && typeof c.userId === "object")
+      .map((c) => [c.userId._id, c.userId])
+  ).values()];
 
   const filteredClaims = reclamationsOnly.filter(claim => {
     const matchesSearch = claim.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          claim._id.toString().includes(searchTerm);
     const matchesFilter = filterStatus === "all" || claim.status === filterStatus;
-    return matchesSearch && matchesFilter;
+    const claimUserId = typeof claim.userId === "object" ? claim.userId._id : claim.userId;
+    const matchesUser = filterUser === "all" || claimUserId === filterUser;
+    return matchesSearch && matchesFilter && matchesUser;
   });
 
   const getClaimProgressStatus = (status) => {
@@ -99,17 +137,19 @@ export default function Claims() {
             <h1 className="text-3xl font-bold text-gray-900">Mes Réclamations</h1>
             <p className="text-gray-600 mt-1">Gérez vos réclamations d'assurance</p>
           </div>
-          <button
-            onClick={() => setShowSubmitModal(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg transition-all"
-          >
-            + Nouvelle réclamation
-          </button>
+          {canSubmit && (
+            <button
+              onClick={() => setShowSubmitModal(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg transition-all"
+            >
+              + Nouvelle réclamation
+            </button>
+          )}
         </div>
 
         {/* Filters */}
         <div className="bg-white rounded-lg shadow-md p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <input
                 type="text"
@@ -131,6 +171,22 @@ export default function Claims() {
                 <option value="refusé">Refusé</option>
               </select>
             </div>
+            {["admin", "gestionnaire"].includes(user?.role) && (
+              <div>
+                <select
+                  value={filterUser}
+                  onChange={(e) => setFilterUser(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="all">Tous les utilisateurs</option>
+                  {uniqueUsers.map((u) => (
+                    <option key={u._id} value={u._id}>
+                      {u.name} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -162,9 +218,40 @@ export default function Claims() {
                     <p className="text-sm text-gray-600 mb-2">
                       {truncateText(claim.description, 80)}
                     </p>
+                    {canManage && claim.userId && typeof claim.userId === "object" && (
+                      <p className="text-xs text-[#1a365d] mb-1">
+                        Utilisateur: {claim.userId.name} ({claim.userId.email})
+                      </p>
+                    )}
                     <p className="text-xs text-gray-500">
                       Soumise le {formatDate(claim.date)}
                     </p>
+                    {canManage && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <select
+                          value={claim.status}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            handleStatusUpdate(claim._id, e.target.value);
+                          }}
+                          className="text-xs px-2 py-1 border border-gray-300 rounded"
+                        >
+                          <option value="en attente">En attente</option>
+                          <option value="accepté">Accepté</option>
+                          <option value="refusé">Refusé</option>
+                        </select>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteClaim(claim._id);
+                          }}
+                          className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="text-3xl">🚨</div>
                 </div>
@@ -204,6 +291,14 @@ export default function Claims() {
                   <p className="text-gray-600 text-sm">Description</p>
                   <p className="font-semibold text-gray-900">{selectedClaim.description}</p>
                 </div>
+                {canManage && selectedClaim.userId && typeof selectedClaim.userId === "object" && (
+                  <div>
+                    <p className="text-gray-600 text-sm">Utilisateur</p>
+                    <p className="font-semibold text-gray-900">
+                      {selectedClaim.userId.name} ({selectedClaim.userId.email})
+                    </p>
+                  </div>
+                )}
                 <div>
                   <p className="text-gray-600 text-sm">Statut</p>
                   <p className={`inline-block px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeColor(selectedClaim.status)}`}>
@@ -216,6 +311,26 @@ export default function Claims() {
                   <p className="font-semibold text-gray-900">{formatDate(selectedClaim.date)}</p>
                 </div>
               </div>
+
+              {canManage && (
+                <div className="flex gap-2">
+                  <select
+                    value={selectedClaim.status}
+                    onChange={(e) => handleStatusUpdate(selectedClaim._id, e.target.value)}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
+                  >
+                    <option value="en attente">En attente</option>
+                    <option value="accepté">Accepté</option>
+                    <option value="refusé">Refusé</option>
+                  </select>
+                  <button
+                    onClick={() => handleDeleteClaim(selectedClaim._id)}
+                    className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200"
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              )}
 
               <button
                 onClick={() => {
@@ -231,7 +346,7 @@ export default function Claims() {
         )}
 
         {/* Submit Modal */}
-        {showSubmitModal && (
+        {canSubmit && showSubmitModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-lg shadow-lg max-w-2xl w-full p-6 space-y-4">
               <h2 className="text-2xl font-bold text-gray-900">Soumettre une nouvelle réclamation</h2>

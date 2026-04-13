@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import API from "../api/axios";
 import Layout from "../components/Layout";
 import { formatDate, getSinistreTypeLabel } from "../utils/helpers";
+import { AuthContext } from "../context/AuthContext";
 import { Building2, Car, HeartPulse, Plane, ClipboardList, ArrowRight } from "lucide-react";
 
 const SINISTRE_TYPES = [
@@ -41,6 +42,8 @@ const SINISTRE_TYPES = [
 ];
 
 export default function SinistreDeclaration() {
+  const { user } = useContext(AuthContext);
+  const isGestionnaire = user?.role === "gestionnaire";
   const [contracts, setContracts] = useState([]);
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -141,38 +144,46 @@ export default function SinistreDeclaration() {
           </Link>
         </div>
 
-        <section>
-          <h2 className="text-lg font-semibold text-[#1a365d] mb-4">Type de sinistre</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            {SINISTRE_TYPES.map((t) => {
-              const Icon = t.icon;
-              const active = selectedType === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSelectedType(t.id)}
-                  className={`
-                    text-left rounded-2xl border-2 p-5 transition-all bg-gradient-to-br shadow-sm
-                    ${t.accent}
-                    ${active
-                      ? "ring-2 ring-[#00a67e] border-[#00a67e] shadow-md scale-[1.02]"
-                      : "border-slate-200 hover:border-slate-300 hover:shadow-md"
-                    }
-                  `}
-                >
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${t.iconClass}`}>
-                    <Icon className="w-6 h-6" />
-                  </div>
-                  <p className="font-bold text-[#1a365d]">{t.label}</p>
-                  <p className="text-sm text-slate-600 mt-1">{t.description}</p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        {!isGestionnaire && (
+          <section>
+            <h2 className="text-lg font-semibold text-[#1a365d] mb-4">Type de sinistre</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              {SINISTRE_TYPES.map((t) => {
+                const Icon = t.icon;
+                const active = selectedType === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedType(t.id)}
+                    className={`
+                      text-left rounded-2xl border-2 p-5 transition-all bg-gradient-to-br shadow-sm
+                      ${t.accent}
+                      ${active
+                        ? "ring-2 ring-[#00a67e] border-[#00a67e] shadow-md scale-[1.02]"
+                        : "border-slate-200 hover:border-slate-300 hover:shadow-md"
+                      }
+                    `}
+                  >
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-3 ${t.iconClass}`}>
+                      <Icon className="w-6 h-6" />
+                    </div>
+                    <p className="font-bold text-[#1a365d]">{t.label}</p>
+                    <p className="text-sm text-slate-600 mt-1">{t.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-        {selectedType && (
+        {isGestionnaire && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-sm">
+            Le gestionnaire ne peut pas déclarer de sinistre. Vous pouvez consulter, modifier le statut et gérer les dossiers utilisateurs depuis <strong>Mon sinistre</strong>.
+          </div>
+        )}
+
+        {!isGestionnaire && selectedType && (
           <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 md:p-8 max-w-3xl">
             <h2 className="text-lg font-semibold text-[#1a365d] mb-1">Détails de la déclaration</h2>
             <p className="text-sm text-slate-500 mb-6">
@@ -250,7 +261,7 @@ export default function SinistreDeclaration() {
           </section>
         )}
 
-        {!selectedType && (
+        {!isGestionnaire && !selectedType && (
           <p className="text-sm text-slate-500">
             Après avoir choisi un type, le formulaire de déclaration s&apos;affichera ici.
           </p>

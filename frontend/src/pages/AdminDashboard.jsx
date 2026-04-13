@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import Layout from "../components/Layout";
 import API from "../api/axios";
 
-export default function AdminDashboard() {
+const ROLE_OPTIONS = ["user", "admin", "gestionnaire"];
+
+export default function AdminDashboard({
+  title = "Admin Dashboard",
+  subtitle = "Manage users, roles, and verification status"
+}) {
   const [accounts, setAccounts] = useState([]);
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -63,11 +68,10 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleToggleRole = async (account) => {
+  const handleRoleChange = async (account, nextRole) => {
     try {
       setError("");
       setSuccess("");
-      const nextRole = account.role === "admin" ? "user" : "admin";
       const res = await API.patch(`/users/admin/accounts/${account._id}`, { role: nextRole });
       setSuccess("Account role updated");
       setAccounts((prev) => prev.map((u) => (u._id === account._id ? res.data : u)));
@@ -101,8 +105,8 @@ export default function AdminDashboard() {
       <div className="min-h-screen bg-gray-50">
         <div className="bg-gradient-to-r from-[#1a365d] to-[#2d4a7c] px-6 py-8 md:px-10">
           <div className="max-w-7xl mx-auto">
-            <h1 className="text-3xl md:text-4xl font-bold text-white">Admin Dashboard</h1>
-            <p className="text-blue-100 mt-2">Manage users, roles, and verification status</p>
+            <h1 className="text-3xl md:text-4xl font-bold text-white">{title}</h1>
+            <p className="text-blue-100 mt-2">{subtitle}</p>
           </div>
         </div>
 
@@ -166,12 +170,17 @@ export default function AdminDashboard() {
                         >
                           Toggle Verify
                         </button>
-                        <button
-                          onClick={() => handleToggleRole(account)}
-                          className="text-xs px-3 py-1.5 rounded bg-purple-100 text-purple-700 hover:bg-purple-200"
+                        <select
+                          value={account.role}
+                          onChange={(e) => handleRoleChange(account, e.target.value)}
+                          className="text-xs px-3 py-1.5 rounded bg-purple-100 text-purple-700 border border-purple-200"
                         >
-                          Toggle Role
-                        </button>
+                          {ROLE_OPTIONS.map((role) => (
+                            <option key={role} value={role}>
+                              {role}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           onClick={() => handleDelete(account)}
                           className="text-xs px-3 py-1.5 rounded bg-red-100 text-red-700 hover:bg-red-200"

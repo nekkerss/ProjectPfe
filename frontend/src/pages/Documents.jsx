@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import API from "../api/axios";
 import Layout from "../components/Layout";
 import { formatDate } from "../utils/helpers";
+import { AuthContext } from "../context/AuthContext";
 
 // ── Pure helpers (no hooks) ──────────────────────────────────────────────────
 
@@ -63,12 +64,14 @@ const documentTypes = [
 ];
 
 export default function Documents() {
+  const { user } = useContext(AuthContext);
   const [documents,       setDocuments]       = useState([]);
   const [loading,         setLoading]         = useState(true);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [file,            setFile]            = useState(null);
   const [searchTerm,      setSearchTerm]      = useState("");
   const [filterType,      setFilterType]      = useState("all");
+  const [filterUser,      setFilterUser]      = useState("all");
   const [uploadFormData,  setUploadFormData]  = useState({ type: "CIN", file: null });
 
   // Preview
@@ -166,8 +169,15 @@ export default function Documents() {
       doc.fileUrl.toLowerCase().includes(searchTerm.toLowerCase()) ||
       doc._id.toString().includes(searchTerm);
     const matchesFilter = filterType === "all" || doc.type === filterType;
-    return matchesSearch && matchesFilter;
+    const docUserId = typeof doc.userId === "object" ? doc.userId._id : doc.userId;
+    const matchesUser = filterUser === "all" || docUserId === filterUser;
+    return matchesSearch && matchesFilter && matchesUser;
   });
+  const uniqueUsers = [...new Map(
+    documents
+      .filter((d) => d.userId && typeof d.userId === "object")
+      .map((d) => [d.userId._id, d.userId])
+  ).values()];
 
   // ── Loading screen ──
   if (loading) {
@@ -204,7 +214,7 @@ export default function Documents() {
 
         {/* Filters */}
         <div className="bg-white rounded-lg shadow-md p-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input
               type="text"
               placeholder="Rechercher par nom de fichier..."
@@ -220,6 +230,20 @@ export default function Documents() {
               <option value="all">Tous les types</option>
               {documentTypes.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
+            {["admin", "gestionnaire"].includes(user?.role) && (
+              <select
+                value={filterUser}
+                onChange={(e) => setFilterUser(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="all">Tous les utilisateurs</option>
+                {uniqueUsers.map((u) => (
+                  <option key={u._id} value={u._id}>
+                    {u.name} ({u.email})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -251,6 +275,11 @@ export default function Documents() {
                               {getFileName(doc.fileUrl)}
                             </p>
                             <p className="text-xs text-gray-500">ID: {doc._id.slice(-6)}</p>
+                            {["admin", "gestionnaire"].includes(user?.role) && doc.userId && typeof doc.userId === "object" && (
+                              <p className="text-xs text-[#1a365d]">
+                                Utilisateur: {doc.userId.name}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>

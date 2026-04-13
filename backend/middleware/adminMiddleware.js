@@ -7,8 +7,8 @@ module.exports = async (req, res, next) => {
       return res.status(401).json({ message: "User not found" });
     }
 
-    if (currentUser.role !== "admin") {
-      return res.status(403).json({ message: "Admin access required" });
+    if (!["admin", "gestionnaire"].includes(currentUser.role)) {
+      return res.status(403).json({ message: "Admin or gestionnaire access required" });
     }
 
     next();

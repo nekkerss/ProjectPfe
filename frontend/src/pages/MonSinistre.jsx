@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import API from "../api/axios";
 import Layout from "../components/Layout";
 import { formatDate, getStatusBadgeColor, truncateText, getSinistreTypeLabel } from "../utils/helpers";
+import { AuthContext } from "../context/AuthContext";
 
 export default function MonSinistre() {
+  const { user } = useContext(AuthContext);
+  const canManage = ["admin", "gestionnaire"].includes(user?.role);
   const [sinistres, setSinistres] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedSinistre, setSelectedSinistre] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
+  const [filterUser, setFilterUser] = useState("all");
 
   useEffect(() => {
     fetchSinistres();
@@ -32,8 +36,41 @@ export default function MonSinistre() {
       sinistre.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
       sinistre._id.toString().includes(searchTerm);
     const matchesFilter = filterStatus === "all" || sinistre.status === filterStatus;
-    return matchesSearch && matchesFilter;
+    const sinistreUserId = typeof sinistre.userId === "object" ? sinistre.userId._id : sinistre.userId;
+    const matchesUser = filterUser === "all" || sinistreUserId === filterUser;
+    return matchesSearch && matchesFilter && matchesUser;
   });
+  const uniqueUsers = [...new Map(
+    sinistres
+      .filter((s) => s.userId && typeof s.userId === "object")
+      .map((s) => [s.userId._id, s.userId])
+  ).values()];
+
+  const handleStatusUpdate = async (sinistreId, status) => {
+    try {
+      const res = await API.patch(`/claims/${sinistreId}/status`, { status });
+      setSinistres((prev) => prev.map((s) => (s._id === sinistreId ? res.data : s)));
+      if (selectedSinistre?._id === sinistreId) {
+        setSelectedSinistre(res.data);
+      }
+    } catch (error) {
+      alert("Erreur lors de la mise à jour du statut: " + error.response?.data?.message);
+    }
+  };
+
+  const handleDeleteSinistre = async (sinistreId) => {
+    if (!window.confirm("Supprimer ce sinistre ?")) return;
+    try {
+      await API.delete(`/claims/${sinistreId}`);
+      setSinistres((prev) => prev.filter((s) => s._id !== sinistreId));
+      if (selectedSinistre?._id === sinistreId) {
+        setSelectedSinistre(null);
+        setShowDetailModal(false);
+      }
+    } catch (error) {
+      alert("Erreur lors de la suppression: " + error.response?.data?.message);
+    }
+  };
 
   if (loading) {
     return (
@@ -59,7 +96,7 @@ export default function MonSinistre() {
         </div>
 
         <div className="bg-white rounded-lg shadow-md p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input
               type="text"
               placeholder="Rechercher par description ou ID..."
@@ -77,6 +114,20 @@ export default function MonSinistre() {
               <option value="accepté">Accepté</option>
               <option value="refusé">Refusé</option>
             </select>
+            {canManage && (
+              <select
+                value={filterUser}
+                onChange={(e) => setFilterUser(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="all">Tous les utilisateurs</option>
+                {uniqueUsers.map((u) => (
+                  <option key={u._id} value={u._id}>
+                    {u.name} ({u.email})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -108,7 +159,38 @@ export default function MonSinistre() {
                       </span>
                     </div>
                     <p className="text-sm text-gray-600 mb-2">{truncateText(sinistre.description, 80)}</p>
+                    {canManage && sinistre.userId && typeof sinistre.userId === "object" && (
+                      <p className="text-xs text-[#1a365d] mb-1">
+                        Utilisateur: {sinistre.userId.name} ({sinistre.userId.email})
+                      </p>
+                    )}
                     <p className="text-xs text-gray-500">Soumis le {formatDate(sinistre.date)}</p>
+                    {canManage && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <select
+                          value={sinistre.status}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            handleStatusUpdate(sinistre._id, e.target.value);
+                          }}
+                          className="text-xs px-2 py-1 border border-gray-300 rounded"
+                        >
+                          <option value="en attente">En attente</option>
+                          <option value="accepté">Accepté</option>
+                          <option value="refusé">Refusé</option>
+                        </select>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSinistre(sinistre._id);
+                          }}
+                          className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="text-3xl">🚨</div>
                 </div>
@@ -134,6 +216,14 @@ export default function MonSinistre() {
                   <p className="text-gray-600 text-sm">Description</p>
                   <p className="font-semibold text-gray-900">{selectedSinistre.description}</p>
                 </div>
+                {canManage && selectedSinistre.userId && typeof selectedSinistre.userId === "object" && (
+                  <div>
+                    <p className="text-gray-600 text-sm">Utilisateur</p>
+                    <p className="font-semibold text-gray-900">
+                      {selectedSinistre.userId.name} ({selectedSinistre.userId.email})
+                    </p>
+                  </div>
+                )}
                 <div>
                   <p className="text-gray-600 text-sm">Statut</p>
                   <p className={`inline-block px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeColor(selectedSinistre.status)}`}>
@@ -146,6 +236,26 @@ export default function MonSinistre() {
                   <p className="font-semibold text-gray-900">{formatDate(selectedSinistre.date)}</p>
                 </div>
               </div>
+
+              {canManage && (
+                <div className="flex gap-2">
+                  <select
+                    value={selectedSinistre.status}
+                    onChange={(e) => handleStatusUpdate(selectedSinistre._id, e.target.value)}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
+                  >
+                    <option value="en attente">En attente</option>
+                    <option value="accepté">Accepté</option>
+                    <option value="refusé">Refusé</option>
+                  </select>
+                  <button
+                    onClick={() => handleDeleteSinistre(selectedSinistre._id)}
+                    className="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200"
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              )}
 
               <button
                 onClick={() => {

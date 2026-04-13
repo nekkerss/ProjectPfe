@@ -61,8 +61,12 @@ exports.updateAccountByAdmin = async (req, res) => {
       }
     });
 
-    if (req.params.id === req.user.id && payload.role === "user") {
-      return res.status(400).json({ message: "Admin cannot remove own admin role" });
+    if (payload.role && !["user", "admin", "gestionnaire"].includes(payload.role)) {
+      return res.status(400).json({ message: "Invalid role value" });
+    }
+
+    if (req.params.id === req.user.id && payload.role && payload.role !== req.user.role) {
+      return res.status(400).json({ message: "You cannot change your own role" });
     }
 
     const updated = await User.findByIdAndUpdate(req.params.id, payload, { new: true }).select("-password");
@@ -87,6 +91,26 @@ exports.deleteAccountByAdmin = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
     return res.json({ message: "Account deleted successfully" });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// Message recipients helper
+exports.getMessageRecipients = async (req, res) => {
+  try {
+    const currentUser = await User.findById(req.user.id).select("role");
+    if (!currentUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const isStaff = ["admin", "gestionnaire"].includes(currentUser.role);
+    const query = isStaff
+      ? { _id: { $ne: req.user.id } }
+      : { role: { $in: ["admin", "gestionnaire"] } };
+
+    const users = await User.find(query).select("name email role");
+    return res.json(users);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }

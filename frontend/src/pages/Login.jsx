@@ -38,7 +38,12 @@ export default function Login() {
       setError(result.message);
     } else {
       sessionStorage.setItem("loginSuccessMessage", "Login successful");
-      const targetPath = result.user?.role === "admin" ? "/admin/dashboard" : "/dashboard";
+      const targetPath =
+        result.user?.role === "admin"
+          ? "/admin/dashboard"
+          : result.user?.role === "gestionnaire"
+            ? "/gestionnaire/dashboard"
+            : "/dashboard";
       navigate(targetPath, { replace: true });
     }
   };

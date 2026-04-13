@@ -17,6 +17,8 @@ import Documents from "./pages/Documents";
 import Messages from "./pages/Messages";
 import Profile from "./pages/Profile";
 import AdminDashboard from "./pages/AdminDashboard";
+import GestionnaireDashboard from "./pages/GestionnaireDashboard";
+import UserDossiers from "./pages/UserDossiers";
 
 // Auth
 import { AuthProvider, AuthContext } from "./context/AuthContext";
@@ -28,17 +30,22 @@ function ProtectedRoute({ children }) {
   return user ? children : <Navigate to="/login" replace />;
 }
 
-function AdminRoute({ children }) {
+function StaffRoute({ children }) {
   const { user, authLoading } = useContext(AuthContext);
   if (authLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
-  return user.role === "admin" ? children : <Navigate to="/dashboard" replace />;
+  return ["admin", "gestionnaire"].includes(user.role) ? children : <Navigate to="/dashboard" replace />;
 }
 
 function AppRoutes() {
   const { user } = useContext(AuthContext);
 
-  const defaultAuthenticatedRoute = user?.role === "admin" ? "/admin/dashboard" : "/dashboard";
+  const defaultAuthenticatedRoute =
+    user?.role === "admin"
+      ? "/admin/dashboard"
+      : user?.role === "gestionnaire"
+        ? "/gestionnaire/dashboard"
+        : "/dashboard";
 
   return (
     <Routes>
@@ -64,8 +71,10 @@ function AppRoutes() {
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
 
       {/* Admin */}
-      <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-      <Route path="/admin" element={<AdminRoute><Navigate to="/admin/dashboard" replace /></AdminRoute>} />
+      <Route path="/admin/dashboard" element={<StaffRoute><AdminDashboard /></StaffRoute>} />
+      <Route path="/gestionnaire/dashboard" element={<StaffRoute><GestionnaireDashboard /></StaffRoute>} />
+      <Route path="/gestionnaire/dossiers" element={<StaffRoute><UserDossiers /></StaffRoute>} />
+      <Route path="/admin" element={<StaffRoute><Navigate to="/admin/dashboard" replace /></StaffRoute>} />
 
       <Route path="*" element={<Navigate to={user ? defaultAuthenticatedRoute : "/login"} replace />} />
     </Routes>

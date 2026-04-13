@@ -40,7 +40,19 @@ export default function Layout({ children }) {
         { path: "/contracts", label: "Contrats", icon: FileText },
         { path: "/admin/dashboard", label: "Users", icon: Users }
       ]
-    : [
+    : user?.role === "gestionnaire"
+      ? [
+          { path: "/gestionnaire/dashboard", label: "Gestionnaire", icon: LayoutDashboard },
+          { path: "/gestionnaire/dossiers", label: "Dossiers users", icon: Users },
+          { path: "/contracts", label: "Contrats", icon: FileText },
+          { path: "/claims", label: "Reclamations", icon: AlertTriangle },
+          { path: "/mon-sinistre", label: "Mon sinistre", icon: AlertTriangle },
+          { path: "/quotes", label: "Devis", icon: Calculator },
+          { path: "/documents", label: "Documents", icon: FolderOpen },
+          { path: "/messages", label: "Messages", icon: MessageSquare },
+          { path: "/admin/dashboard", label: "Users", icon: Users }
+        ]
+      : [
         { path: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
         { path: "/contracts", label: "Contrats", icon: FileText },
         { path: "/declaration-sinistre", label: "Declaration sinistre", icon: ClipboardList },
